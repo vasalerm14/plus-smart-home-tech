@@ -65,6 +65,18 @@ public class InventoryService {
         return new ReserveResponse(true, inventory.getAvailableQuantity(), "Товар успешно зарезервирован");
     }
 
+    @Transactional
+    public ReserveResponse release(ReserveRequest request) {
+        Inventory inventory = findInventory(request.productId());
+        if (inventory.getReservedQuantity() < request.quantity()) {
+            throw new IllegalArgumentException("Нельзя снять с резерва " + request.quantity()
+                    + ": зарезервировано " + inventory.getReservedQuantity());
+        }
+        inventory.setReservedQuantity(inventory.getReservedQuantity() - request.quantity());
+        inventoryRepository.saveAndFlush(inventory);
+        return new ReserveResponse(true, inventory.getAvailableQuantity(), "Резерв товара снят");
+    }
+
     private Inventory findInventory(Long productId) {
         return inventoryRepository.findByProductId(productId)
                 .orElseThrow(() -> new NotFoundException("Остатки товара с id=" + productId + " не найдены"));
