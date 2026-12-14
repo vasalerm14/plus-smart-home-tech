@@ -1,3 +1,9 @@
+spring:
+  cloud:
+    loadbalancer:
+      cache:
+        ttl: 5s
+
 eureka:
   client:
     service-url:
