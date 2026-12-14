@@ -13,6 +13,7 @@ import ru.yandex.practicum.order.entity.OrderItem;
 import ru.yandex.practicum.order.entity.OrderStatus;
 import ru.yandex.practicum.order.exception.ConflictException;
 import ru.yandex.practicum.order.exception.NotFoundException;
+import ru.yandex.practicum.order.exception.ServiceUnavailableException;
 import ru.yandex.practicum.order.mapper.OrderMapper;
 import ru.yandex.practicum.order.repository.OrderRepository;
 
@@ -30,11 +31,15 @@ public class OrderService {
 
     public OrderDto create(CreateOrderRequest request) {
         Order order = buildOrder(request);
-        stockService.reserve(order.getItems());
+        if (order.getStatus() == OrderStatus.CREATED) {
+            confirm(order);
+        }
         try {
             return OrderMapper.toDto(orderRepository.save(order));
         } catch (RuntimeException e) {
-            stockService.release(order.getItems());
+            if (order.getStatus() == OrderStatus.CONFIRMED) {
+                stockService.release(order.getItems());
+            }
             throw e;
         }
     }
@@ -60,21 +65,42 @@ public class OrderService {
         Order order = new Order();
         order.setCustomerName(request.customerName());
         order.setCustomerEmail(request.customerEmail());
-        order.setStatus(OrderStatus.CONFIRMED);
+        order.setStatus(OrderStatus.CREATED);
         order.setCreatedAt(LocalDateTime.now());
-        request.items().stream()
-                .map(this::buildItem)
-                .forEach(order::addItem);
+        request.items().forEach(item -> addItem(order, item));
         order.setTotalPrice(calculateTotal(order.getItems()));
         return order;
     }
 
-    private OrderItem buildItem(OrderItemRequest request) {
-        ProductResponse product = productClient.getById(request.productId());
-        if (!product.active()) {
-            throw new ConflictException("Товар с id=" + product.id() + " снят с продажи");
+    private void addItem(Order order, OrderItemRequest request) {
+        try {
+            order.addItem(OrderMapper.toItemEntity(request, getActiveProduct(request.productId())));
+        } catch (ServiceUnavailableException e) {
+            order.addItem(OrderMapper.toUnverifiedItemEntity(request));
+            postpone(order, "Данные товаров не проверены: " + e.getMessage());
         }
-        return OrderMapper.toItemEntity(request, product);
+    }
+
+    private ProductResponse getActiveProduct(Long productId) {
+        ProductResponse product = productClient.getById(productId);
+        if (!product.active()) {
+            throw new ConflictException("Товар с id=" + productId + " снят с продажи");
+        }
+        return product;
+    }
+
+    private void confirm(Order order) {
+        try {
+            stockService.reserve(order.getItems());
+            order.setStatus(OrderStatus.CONFIRMED);
+        } catch (ServiceUnavailableException e) {
+            postpone(order, "Товар не зарезервирован: " + e.getMessage());
+        }
+    }
+
+    private void postpone(Order order, String reason) {
+        order.setStatus(OrderStatus.PENDING_CONFIRMATION);
+        order.setStatusDetails(reason);
     }
 
     private BigDecimal calculateTotal(List<OrderItem> items) {
