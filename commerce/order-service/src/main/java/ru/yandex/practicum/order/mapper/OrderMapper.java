@@ -7,6 +7,8 @@ import ru.yandex.practicum.order.dto.OrderItemRequest;
 import ru.yandex.practicum.order.entity.Order;
 import ru.yandex.practicum.order.entity.OrderItem;
 
+import java.math.BigDecimal;
+
 public final class OrderMapper {
 
     private OrderMapper() {
@@ -18,6 +20,15 @@ public final class OrderMapper {
         item.setProductName(product.name());
         item.setQuantity(request.quantity());
         item.setPrice(product.price());
+        return item;
+    }
+
+    public static OrderItem toUnverifiedItemEntity(OrderItemRequest request) {
+        OrderItem item = new OrderItem();
+        item.setProductId(request.productId());
+        item.setProductName("Товар с id=" + request.productId());
+        item.setQuantity(request.quantity());
+        item.setPrice(BigDecimal.ZERO);
         return item;
     }
 
