@@ -1,5 +1,6 @@
 package ru.yandex.practicum.order.mapper;
 
+import ru.yandex.practicum.order.client.dto.ProductResponse;
 import ru.yandex.practicum.order.dto.OrderDto;
 import ru.yandex.practicum.order.dto.OrderItemDto;
 import ru.yandex.practicum.order.dto.OrderItemRequest;
@@ -11,12 +12,12 @@ public final class OrderMapper {
     private OrderMapper() {
     }
 
-    public static OrderItem toItemEntity(OrderItemRequest request) {
+    public static OrderItem toItemEntity(OrderItemRequest request, ProductResponse product) {
         OrderItem item = new OrderItem();
         item.setProductId(request.productId());
-        item.setProductName(request.productName());
+        item.setProductName(product.name());
         item.setQuantity(request.quantity());
-        item.setPrice(request.price());
+        item.setPrice(product.price());
         return item;
     }
 
